@@ -1,5 +1,5 @@
 const STORAGE_KEY = "sora_guild_app_dev";
-const APP_VERSION = "5.25";
+const APP_VERSION = "5.28";
 const APP_VERSION_LABEL = `Version ${APP_VERSION}`;
 const VERSION_NOTES_SEEN_KEY = "sora_guild_app_version_notes_seen_dev";
 const QUESTS_KEY = "sora_guild_app_quests_dev";
@@ -69,9 +69,10 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   dailyReminderTime: "18:00",
 };
 const VERSION_NOTES = [
-  "ホーム上部から今日のクエストへ、すぐに進めるようになりました。",
-  "冒険者の詳しい情報を開閉できるようにし、画面をすっきり整えました。",
-  "タブごとに見ていた位置を保ち、同じタブをもう一度押すと先頭へ戻ります。",
+  "冬休みの特別ミッション「氷の王国と失われた新年」を追加しました。ギルドで宿題や期間を変更できます。",
+  "欲しいご褒美を1つ選んで、目標にできるようになりました。",
+  "ホームに目標のご褒美と、交換まであと何G必要かを表示します。",
+  "Goldが貯まると交換できることが分かり、交換すると目標が解除されます。",
 ];
 const WORLD_AREAS = [
   "はじまりの村",
@@ -383,6 +384,64 @@ const SUMMER_READING_REPORT_CHAPTER = {
     { id: "reading-report-ready", title: "読書感想文を完成させる", description: "名前を書いて、提出できる状態にします。", stat: "END", xpReward: 40, goldReward: 10, titleReward: "ことばの冒険者" },
   ],
 };
+function winterDates({ year, month } = getJapanDateParts()) {
+  const december = month === 1 ? year - 1 : year;
+  return {
+    startDate: december + "-12-24",
+    targetCompletionDate: december + "-12-31",
+    endDate: (december + 1) + "-01-07",
+  };
+}
+
+function winterTemplate() {
+  const task = (title, options = {}) => ({ title, xpReward: 10, goldReward: 3, stat: "END", ...options });
+  const chapter = (id, title, icon, quests) => ({ id, title, icon, quests });
+  const worksheet = (key, name, stat) => [
+    task(name + "プリント1ページ", {
+      id: "winter-pages-" + key, questType: "daily", repeatable: true, dailyLimit: 99,
+      stat, xpReward: key === "calc" ? 8 : 10, goldReward: 2,
+    }),
+    task(name + "プリントが全部終わった", { id: key + "-100", xpReward: 40, goldReward: 10 }),
+    task(name + "の間違い直し", { prerequisiteQuestIds: [key + "-100"], stat, xpReward: 20 }),
+  ];
+  const main = [
+    chapter("winter-ready", "第1章 冬の旅支度", "🎒", [
+      task("宿題を全部並べる"), task("プリントの枚数を確認する"), task("宿題に名前を書く"),
+    ]),
+    chapter("winter-math", "第2章 氷の洞窟", "🧊", worksheet("calc", "計算", "DEX")),
+    chapter("winter-kanji", "第3章 雪の図書館", "📚", worksheet("kanji", "漢字", "INT")),
+    chapter("winter-brush", "第4章 書初めの神殿", "🖌️", [
+      task("書き初めの道具をそろえる"), task("お手本を見て練習する"), task("清書して名前を書く", { stat: "DEX", xpReward: 30 }),
+    ]),
+    chapter("winter-help", "第5章 年越しの試練", "🧹", [
+      task("机のまわりを片づける"), task("大掃除を手伝う", { stat: "STR", xpReward: 20 }),
+    ]),
+  ];
+  return {
+    templateId: "winter-homework", theme: "winter", icon: "❄️",
+    title: "氷の王国と失われた新年",
+    description: "冬の宿題を進めて、止まった時計を動かそう！",
+    story: "氷結の魔王が新年の鐘を凍らせた。五つの封印を解き、王国に新しい朝を届けよう。",
+    rewards: { xp: 120, gold: 40, titles: ["氷結の勇者"] },
+    earlyCompletionRewards: { xp: 100, gold: 30 },
+    chapters: [
+      ...main,
+      chapter("winter-memory", "第6章 冬の記憶", "📖", [
+        task("日記を書く", { questType: "period_count", repeatable: true, totalTargetCount: 3,
+          progressSettings: { mode: "count", targetValue: 3 }, stat: "INT", xpReward: 15 }),
+        task("本を10分読む", { questType: "daily", repeatable: true, stat: "INT" }),
+      ]),
+      {
+        ...chapter("winter-final", "最終章 氷結の魔王", "🏰", [
+          task("名前と書き忘れを確認する"), task("提出物をまとめて新年の鐘を鳴らす", { xpReward: 30 }),
+        ]),
+        unlockConditions: main.map(({ id }) => ({ type: "chapterCompleted", chapterId: id })),
+        boss: { enabled: true, name: "氷結の魔王", icon: "👑", description: "提出物を確認して封印を解こう。" },
+      },
+    ],
+  };
+}
+
 const SPECIAL_MISSION_TEMPLATES = [
   {
     templateId: "summer-homework-campaign",
@@ -624,6 +683,7 @@ const SPECIAL_MISSION_TEMPLATES = [
       },
     ],
   },
+  winterTemplate(),
 ];
 const STAT_KEYS = ["STR", "INT", "END", "DEX"];
 const RECENT_STAT_HISTORY_LIMIT = 10;
@@ -1336,6 +1396,7 @@ const defaultProgress = {
   titleHistory: [],
   unlockedCollectibleTitleIds: [],
   equippedCollectibleTitleId: "",
+  rewardGoalId: "",
   lastLoginDate: "",
   lastLoginBonusDate: "",
   loginStreak: 0,
@@ -1723,6 +1784,7 @@ function loadProgress() {
       titleHistory: Array.isArray(parsed.titleHistory) ? parsed.titleHistory.map(normalizeTitleHistoryItem).filter(Boolean) : [],
       unlockedCollectibleTitleIds: normalizeStringList(parsed.unlockedCollectibleTitleIds),
       equippedCollectibleTitleId: typeof parsed.equippedCollectibleTitleId === "string" ? parsed.equippedCollectibleTitleId : "",
+      rewardGoalId: typeof parsed.rewardGoalId === "string" ? parsed.rewardGoalId : "",
       lastLoginDate:
         typeof parsed.lastLoginDate === "string"
           ? parsed.lastLoginDate
@@ -2993,7 +3055,9 @@ function applyLoginBonus() {
   const nextLoginStreak = dayDifference === 1 ? Math.max(0, progress.loginStreak) + 1 : 1;
   const streakBonus = settings.streakEnabled && nextLoginStreak % settings.streakIntervalDays === 0;
   const dailyXp = settings.dailyEnabled ? settings.dailyXp : 0;
-  const dailyGold = settings.dailyEnabled ? settings.dailyGold : 0;
+  const newYear = settings.dailyEnabled && today.endsWith("-01-01") &&
+    getActiveSpecialMissions(today).some((mission) => mission.theme === "winter");
+  const dailyGold = settings.dailyEnabled ? settings.dailyGold + (newYear ? 30 : 0) : 0;
   const streakXp = streakBonus ? settings.streakXp : 0;
   const streakGold = streakBonus ? settings.streakGold : 0;
   const totalXpGain = dailyXp + streakXp;
@@ -3013,6 +3077,7 @@ function applyLoginBonus() {
   return {
     granted: totalXpGain > 0 || totalGoldGain > 0,
     loginUpdated: true,
+    newYear,
     streakBonus,
     dailyXp,
     dailyGold,
@@ -3908,6 +3973,7 @@ function createSpecialMissionFromTemplate(templateId = "summer-homework-campaign
   const nowIso = new Date().toISOString();
   return normalizeSpecialMission({
     ...clonePlainObject(template),
+    ...(template.templateId === "winter-homework" ? winterDates() : {}),
     ...overrides,
     id: overrides.id || `special-${template.templateId}-${Date.now()}`,
     templateId: template.templateId,
@@ -7174,6 +7240,7 @@ function handleParentAuthSubmit(event) {
       message.textContent = "";
     }
     renderParentModeControls();
+    renderQuests();
     switchScreen("admin");
     return;
   }
@@ -8131,6 +8198,9 @@ function renderSpecialMissionChapterEditor(mission) {
                     <textarea name="questDescription:${escapeHtml(quest.id)}" rows="2" maxlength="180">${escapeHtml(quest.description)}</textarea>
                   </label>
                   <div class="special-mission-quest-edit-grid">
+                    ${quest.questType === "period_count" ? `<label>目標回数
+                      <input type="number" name="questCount:${escapeHtml(quest.id)}" min="1" max="999" required value="${quest.totalTargetCount}">
+                    </label>` : ""}
                     <label>
                       順番
                       <input type="number" name="questOrder:${escapeHtml(quest.id)}" inputmode="numeric" min="1" max="999" value="${quest.order}">
@@ -8422,8 +8492,13 @@ function handleSpecialMissionEditSubmit(event) {
             : quest.stat;
           const rewards = normalizeRewardBundle(quest.rewards || {});
           const statReward = normalizeNonNegativeNumber(rewards.stats[stat], 1) || 1;
+          const count = Number(formData.get(`questCount:${quest.id}`));
           return {
             ...quest,
+            ...(quest.questType === "period_count" && Number.isInteger(count) && count > 0 ? {
+              totalTargetCount: count,
+              progressSettings: { ...quest.progressSettings, targetValue: count, totalValue: count },
+            } : {}),
             title: String(formData.get(`questTitle:${quest.id}`) || quest.title).trim() || quest.title,
             description: String(formData.get(`questDescription:${quest.id}`) || quest.description).trim(),
             estimatedMinutes: formData.get(`questMinutes:${quest.id}`),
@@ -9015,6 +9090,9 @@ function isSpecialMissionQuestProgressComplete(quest, questProgress) {
 
 function isSpecialMissionQuestComplete(missionId, quest) {
   const questProgress = getSpecialMissionQuestProgress(missionId, quest.id);
+  if (quest.questType === "period_count" && quest.progressSettings.mode === "count") {
+    return isSpecialMissionQuestProgressComplete(quest, questProgress);
+  }
   if (questProgress.status === "completed") {
     return true;
   }
@@ -9033,6 +9111,7 @@ function isSpecialMissionQuestPending(missionId, quest) {
 }
 
 function isSpecialMissionWorksheetPageQuest(quest) {
+  if (["winter-pages-calc", "winter-pages-kanji"].includes(quest?.id)) return true;
   return Boolean(quest?.repeatable && /(?:計算|漢字).*?[1１]ページ/.test(String(quest.title || "")));
 }
 
@@ -10164,6 +10243,55 @@ function getRewardDescription(reward) {
   return "Goldを集めて交換できるギルドのご褒美です。";
 }
 
+function getRewardGoalSummary(goalId, rewardList, gold) {
+  const reward = rewardList.find((item) => item.id === goalId);
+  if (!reward || !Number.isFinite(reward.cost) || reward.cost <= 0) return null;
+  const savedGold = Number.isFinite(gold) ? Math.max(0, gold) : 0;
+  return {
+    reward,
+    remainingGold: Math.max(0, reward.cost - savedGold),
+    savedGold: Math.min(savedGold, reward.cost),
+    canExchange: savedGold >= reward.cost,
+  };
+}
+
+function renderRewardGoal() {
+  const goal = getRewardGoalSummary(progress.rewardGoalId, rewards, progress.gold);
+  const home = document.querySelector("[data-home-reward-goal]");
+  const clearButton = document.querySelector("[data-clear-reward-goal]");
+  if (home) home.hidden = !goal;
+  if (clearButton) clearButton.hidden = !goal;
+  if (!goal) return;
+  setText("[data-reward-goal-name]", goal.reward.name);
+  setText("[data-reward-goal-status]", goal.canExchange ? "交換できる！" : `あと${formatNumber(goal.remainingGold)}G`);
+  if (home) home.classList.toggle("is-ready", goal.canExchange);
+  const bar = document.querySelector("[data-reward-goal-progress]");
+  if (bar) {
+    bar.max = goal.reward.cost;
+    bar.value = goal.savedGold;
+    bar.setAttribute("aria-label", `目標のご褒美まで ${formatNumber(goal.savedGold)}G / ${formatNumber(goal.reward.cost)}G`);
+  }
+}
+
+function setRewardGoal(rewardId) {
+  if (rewardId !== "" && !rewards.some((reward) => reward.id === rewardId)) return;
+  if ((progress.rewardGoalId || "") === rewardId) return;
+  const previousProgress = progress;
+  progress = { ...progress, rewardGoalId: rewardId };
+  try {
+    saveProgress();
+  } catch {
+    progress = previousProgress;
+    renderRewardShop();
+    showToast("目標を保存できませんでした。もう一度お試しください");
+    return;
+  }
+  renderRewardShop();
+  const choices = [...document.querySelectorAll("[data-reward-goal]")];
+  (choices.find((input) => input.value === rewardId) || choices[0])?.focus({ preventScroll: true });
+  showToast(rewardId ? "目標のご褒美を設定しました" : "目標を解除しました");
+}
+
 function renderRewardShop() {
   const list = document.querySelector("[data-reward-shop-list]");
   if (!list) {
@@ -10171,6 +10299,7 @@ function renderRewardShop() {
   }
 
   setText("[data-reward-shop-gold]", `所持Gold：${formatNumber(progress.gold)}G`);
+  renderRewardGoal();
   renderSpecialMissionRewardTickets();
   list.innerHTML = "";
 
@@ -10193,12 +10322,17 @@ function renderRewardShop() {
     const remainingGold = Math.max(0, reward.cost - progress.gold);
     const description = getRewardDescription(reward);
     const item = document.createElement("article");
-    item.className = `reward-shop-item${canExchange ? " is-available" : " is-locked"}`;
+    const isGoal = progress.rewardGoalId === reward.id;
+    item.className = `reward-shop-item${canExchange ? " is-available" : " is-locked"}${isGoal ? " is-reward-goal" : ""}`;
+    item.dataset.rewardShopItem = reward.id;
     item.innerHTML = `
       <div class="reward-shop-copy">
         <div class="reward-shop-topline">
           ${canExchange ? '<span class="reward-available-label">交換できる！</span>' : '<span class="reward-locked-label">Goldをためよう</span>'}
-          <span class="reward-shop-rank">Guild Item</span>
+          <label class="reward-goal-choice">
+            <input type="radio" name="rewardGoal" value="${escapeHtml(reward.id)}" data-reward-goal ${isGoal ? "checked" : ""} aria-label="${escapeHtml(reward.name)}を目標にする">
+            <span>${isGoal ? "目標のご褒美" : "目標にする"}</span>
+          </label>
         </div>
         <h4>${escapeHtml(reward.name)}</h4>
         <p class="reward-description">${escapeHtml(description)}</p>
@@ -10445,6 +10579,10 @@ function deleteReward(rewardId) {
     editingRewardId = null;
   }
   saveRewards();
+  if (progress.rewardGoalId === rewardId) {
+    progress = { ...progress, rewardGoalId: "" };
+    saveProgress();
+  }
   render();
 }
 
@@ -10463,6 +10601,7 @@ function exchangeReward(rewardId) {
   progress = {
     ...progress,
     gold: progress.gold - reward.cost,
+    rewardGoalId: progress.rewardGoalId === rewardId ? "" : (progress.rewardGoalId || ""),
   };
   const historyItem = {
     id: `history-${Date.now()}`,
@@ -10485,6 +10624,9 @@ function exchangeReward(rewardId) {
 
 function renderQuests() {
   const list = document.querySelector("[data-quest-list]");
+  const previousCompletedGroup = list.querySelector("[data-completed-quests]");
+  const completedGroupWasOpen = Boolean(previousCompletedGroup?.open);
+  const previousCompletedCategory = previousCompletedGroup?.dataset.completedQuests;
   list.innerHTML = "";
   const category = QUEST_CATEGORY_ORDER.includes(activeQuestCategory) ? activeQuestCategory : "daily_required";
   const visibleQuests = getVisibleQuestsByCategory(category);
@@ -10508,6 +10650,7 @@ function renderQuests() {
     const isComplete = totalCount > 0 && completedCount === totalCount;
 
     if (summary) {
+      summary.hidden = questCategory !== category;
       summary.classList.toggle("is-active", questCategory === category);
       summary.classList.toggle("is-complete", isComplete);
       if (
@@ -10565,6 +10708,16 @@ function renderQuests() {
   }
 
   let hasMarkedNextQuest = false;
+  const completedQuests = visibleQuests.filter(isQuestCompleted);
+  const completedGroup = document.createElement("details");
+  completedGroup.className = "completed-quest-group";
+  completedGroup.dataset.completedQuests = category;
+  completedGroup.open = previousCompletedCategory === category && completedGroupWasOpen;
+  const completedSummary = document.createElement("summary");
+  completedSummary.textContent = `完了したクエスト ${completedQuests.length}件`;
+  const completedList = document.createElement("div");
+  completedList.className = "completed-quest-list";
+  completedGroup.append(completedSummary, completedList);
   visibleQuests.forEach((quest) => {
     const completed = isQuestCompleted(quest);
     const isNextQuest = !completed && !hasMarkedNextQuest;
@@ -10585,10 +10738,8 @@ function renderQuests() {
         <h3>${escapeHtml(quest.title)}</h3>
         <div class="quest-title-badges">
           ${typeLabel ? `<span class="quest-type-badge quest-type-${quest.type}">${typeLabel}</span>` : ""}
-          <span class="quest-category-badge quest-category-${quest.category}">${categoryFlavor.kicker}</span>
-          ${quest.category === "challenge" ? '<span class="quest-bonus-badge">ボーナス</span>' : ""}
           ${isSummerEventQuest(quest) ? '<span class="quest-summer-badge">夏限定</span>' : ""}
-          <span class="quest-priority-badge priority-${quest.priority}">${priorityLabel}</span>
+          ${quest.priority === "high" ? `<span class="quest-priority-badge priority-high">${priorityLabel}</span>` : ""}
           <span class="quest-frequency-badge">${frequencyLabel}</span>
           ${periodLabel ? `<span class="quest-period-badge">${periodLabel}</span>` : ""}
           ${completed ? '<span class="status-badge">完了済み</span>' : ""}
@@ -10598,7 +10749,7 @@ function renderQuests() {
       <div class="reward-row">
         ${renderQuestRewardBadges(quest)}
       </div>
-      <button class="complete-button" type="button" data-complete="${quest.id}" ${completed ? "disabled" : ""}>
+      <button class="complete-button" type="button" data-complete="${escapeHtml(quest.id)}" ${completed ? "disabled" : ""}>
         ${completed ? "完了済み" : "完了する"}
       </button>
       ${
@@ -10608,8 +10759,9 @@ function renderQuests() {
       }
     `;
 
-    list.append(card);
+    (completed ? completedList : list).append(card);
   });
+  if (completedQuests.length > 0) list.append(completedGroup);
 }
 
 function switchQuestCategory(category) {
@@ -11105,13 +11257,15 @@ function playQuestCompleteAnimation(questId) {
     return;
   }
 
-  card.classList.remove("is-quest-complete-flash");
-  void card.offsetWidth;
-  card.classList.add("is-quest-complete-flash");
+  const group = card.closest("[data-completed-quests]");
+  const target = group && !group.open ? group.querySelector("summary") : card;
+  target.classList.remove("is-quest-complete-flash");
+  void target.offsetWidth;
+  target.classList.add("is-quest-complete-flash");
 
   window.clearTimeout(questCompleteTimer);
   questCompleteTimer = window.setTimeout(() => {
-    card.classList.remove("is-quest-complete-flash");
+    target.classList.remove("is-quest-complete-flash");
   }, 1400);
 }
 
@@ -11613,7 +11767,7 @@ function showLoginBonusToast(loginBonusResult) {
     playSound("gold");
   }
   if (dailyText) {
-    playLoginBonusToast(`ログインボーナス！ ${dailyText}`);
+    playLoginBonusToast(`${loginBonusResult.newYear ? "お年玉30G込み！" : "ログインボーナス！"} ${dailyText}`);
   }
 
   if (loginBonusResult?.streakBonus) {
@@ -13005,6 +13159,17 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  if (event.target.closest("[data-clear-reward-goal]")) {
+    setRewardGoal("");
+    return;
+  }
+  if (event.target.closest("[data-home-reward-goal]")) {
+    switchScreen("rewards");
+    const goalItem = [...document.querySelectorAll("[data-reward-shop-item]")].find((item) => item.dataset.rewardShopItem === progress.rewardGoalId);
+    goalItem?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    return;
+  }
+
   const exchangeRewardButton = event.target.closest("[data-exchange-reward]");
   if (exchangeRewardButton) {
     exchangeReward(exchangeRewardButton.dataset.exchangeReward);
@@ -13061,6 +13226,10 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.matches("[data-reward-goal]") && event.target.checked) {
+    setRewardGoal(event.target.value);
+    return;
+  }
   if (event.target.matches('[data-notification-settings-form] [name="dailyReminderEnabled"]')) {
     const form = event.target.closest("[data-notification-settings-form]");
     if (form?.elements.dailyReminderTime) {
@@ -13212,6 +13381,13 @@ function startApp() {
       window.setTimeout(() => showAchievementToast(startupAchievements), loginBonusResult.granted ? 2200 : 350);
     }
   }
+}
+
+const appHeaderElement = document.querySelector(".app-header");
+if (appHeaderElement && "ResizeObserver" in window) {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--app-header-height", `${Math.ceil(appHeaderElement.getBoundingClientRect().height)}px`);
+  }).observe(appHeaderElement);
 }
 
 registerServiceWorker();

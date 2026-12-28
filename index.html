@@ -18,7 +18,7 @@
     <link rel="icon" type="image/png" sizes="512x512" href="./assets/icons/pwa-icon-512.png">
     <link rel="apple-touch-icon" sizes="192x192" href="./assets/icons/pwa-icon-192.png">
     <link rel="stylesheet" href="styles.css?v=20260902-background-push523">
-    <link rel="stylesheet" href="app-ui.css?v=5.25">
+    <link rel="stylesheet" href="app-ui.css?v=5.28">
     <style>
       body.is-auth-loading .app-shell,
       body.is-login-required .app-shell {
@@ -95,7 +95,7 @@
         <div class="app-brand-block">
           <p class="eyebrow app-screen-label" data-current-screen-title>ホーム</p>
           <h1 data-app-name>そらクエスト</h1>
-          <button class="app-version" type="button" data-app-version data-version-notes-open aria-haspopup="dialog">Version 5.25</button>
+          <button class="app-version" type="button" data-app-version data-version-notes-open aria-haspopup="dialog">Version 5.28</button>
         </div>
         <button class="notification-center-trigger" type="button" data-notification-center-open aria-haspopup="dialog" aria-expanded="false" aria-label="通知">
           <span aria-hidden="true">🔔</span>
@@ -164,6 +164,13 @@
             <button class="daily-mission-action" type="button" data-open-today-quests>今日のクエストへ</button>
             <button class="daily-mission-action" type="button" data-open-guild hidden>ギルドへ行く</button>
           </section>
+
+          <button class="reward-goal-home" type="button" data-home-reward-goal hidden aria-controls="rewards">
+            <img src="./assets/icons/nav-reward.png" width="36" height="36" alt="">
+            <span class="reward-goal-home-copy"><small>目標のご褒美</small><strong data-reward-goal-name></strong></span>
+            <strong class="reward-goal-home-status" data-reward-goal-status></strong>
+            <progress data-reward-goal-progress max="1" value="0" aria-label="目標のご褒美まで"></progress>
+          </button>
 
           <div class="xp-panel" data-level-panel>
             <div class="xp-label-row">
@@ -398,14 +405,14 @@
             <button class="is-active" type="button" role="tab" aria-selected="true" data-quest-category-tab="daily_required">毎日クエスト</button>
             <button type="button" role="tab" aria-selected="false" data-quest-category-tab="challenge">チャレンジ</button>
           </div>
-          <div class="quest-category-progress" aria-label="クエストカテゴリ別の達成率">
+          <div class="quest-category-progress" aria-label="選択したクエストの達成率" aria-live="polite">
             <article data-quest-category-summary="daily_required">
               <span>毎日クエスト</span>
               <strong data-quest-category-count="daily_required">0 / 0</strong>
               <div class="quest-category-track" aria-hidden="true"><i data-quest-category-bar="daily_required"></i></div>
               <p data-quest-category-message="daily_required">今日やる分を進めましょう。</p>
             </article>
-            <article data-quest-category-summary="challenge">
+            <article data-quest-category-summary="challenge" hidden>
               <span>チャレンジ</span>
               <strong data-quest-category-count="challenge">0 / 0</strong>
               <div class="quest-category-track" aria-hidden="true"><i data-quest-category-bar="challenge"></i></div>
@@ -662,6 +669,7 @@
               <p class="section-kicker">Exchange</p>
               <h3 id="reward-shop-title">ギルドショップ</h3>
               <p class="reward-shop-lead" data-reward-shop-gold>所持Gold：0G</p>
+              <button class="reward-goal-clear" type="button" data-clear-reward-goal hidden>目標を解除</button>
             </div>
             <section class="special-reward-ticket-wallet" data-special-reward-ticket-wallet hidden aria-labelledby="special-reward-ticket-title">
               <div class="mini-section-heading">
@@ -714,9 +722,12 @@
           <details class="panel admin-panel app-history-panel">
             <summary>
               <span>更新履歴</span>
-              <small>Version 5.25</small>
+              <small>Version 5.28</small>
             </summary>
             <div class="app-history-content">
+              <p>Version 5.28：冬休みの宿題テンプレートと元日のお年玉を追加しました。</p>
+              <p>Version 5.27：ご褒美を目標に選び、ホームで交換まであと何G必要か確認できるようにしました。</p>
+              <p>Version 5.26：クエスト画面を整理し、完了したクエストを折りたたんで確認できるようにしました。</p>
               <p>Version 5.25：今日のクエストへの導線と、画面ごとのスクロール位置、冒険者情報の開閉を整えました。</p>
               <p>
                 Version 5.24：通知の準備状況とテスト結果を分かりやすく表示します。
@@ -1102,6 +1113,7 @@
               <h3 id="special-mission-create-title">ミッション作成</h3>
               <p>期間限定の宿題イベントや生活習慣チャレンジを作れます。</p>
               <div class="special-mission-template-actions">
+                <button class="quest-manage-button" type="button" data-create-special-mission-template="winter-homework">冬休み「氷の王国と失われた新年」を作る</button>
                 <button class="quest-manage-button" type="button" data-create-special-mission-template="summer-homework-campaign">夏休み宿題大作戦を作る</button>
                 <button class="quest-manage-button is-secondary" type="button" data-create-special-mission-blank>空のミッションを作る</button>
               </div>
@@ -1687,6 +1699,6 @@
       })();
     </script>
     <script src="firebase-config-auth.js?v=20260706-version18-title-break"></script>
-    <script src="app.js?v=5.25" defer></script>
+    <script src="app.js?v=5.28" defer></script>
   </body>
 </html>
