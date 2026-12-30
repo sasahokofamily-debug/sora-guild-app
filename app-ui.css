@@ -1,3 +1,21 @@
+body.winter-campaign:has(#home.is-active) {
+  --world-theme-background: url("./assets/worlds/winter.jpg");
+  background-position: 30% center;
+}
+body.winter-campaign:has(#home.is-active)::after {
+  background: linear-gradient(#102444cf, #11284440 160px);
+}
+body.winter-campaign:has(#home.is-active) .app-time-values :is(strong, span) {
+  color: #fff;
+  text-shadow: 0 1px 3px #142842;
+}
+body.winter-campaign #home > .hero-panel {
+  background-image: linear-gradient(90deg, transparent 15%, #fff3d9ed 36%, #fff3d9fa 100%),
+    url("./assets/worlds/winter.jpg") !important;
+  background-size: cover, cover !important;
+  background-position: center, left center !important;
+}
+
 .special-mission-card[data-mission-theme="winter"] {
   --parchment-card-bg: linear-gradient(#c9ecff, #fff7e2 270px);
   border-color: #86b5cb;

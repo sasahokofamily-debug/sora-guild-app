@@ -1,5 +1,5 @@
 const STORAGE_KEY = "sora_guild_app_dev";
-const APP_VERSION = "5.28";
+const APP_VERSION = "5.29";
 const APP_VERSION_LABEL = `Version ${APP_VERSION}`;
 const VERSION_NOTES_SEEN_KEY = "sora_guild_app_version_notes_seen_dev";
 const QUESTS_KEY = "sora_guild_app_quests_dev";
@@ -28,6 +28,7 @@ const AUDIO_SETTINGS_KEY = "sora_guild_app_audio_settings_dev";
 const BGM_ENABLED_KEY = "sora_guild_app_bgm_enabled_dev";
 const BGM_SRC = "./assets/audio/bgm/bgm_main.mp3";
 const SUMMER_BGM_SRC = "./assets/audio/bgm/bgm_summer.mp3";
+const WINTER_BGM_SRC = "./assets/audio/bgm/bgm_winter.mp3";
 const SFX_ENABLED_KEY = "sora_guild_app_sfx_enabled_dev";
 const CHARACTER_STAGE_KEY = "sora_guild_app_character_stage_dev";
 const PARENT_PIN_KEY = "sora_guild_app_parent_pin_dev";
@@ -69,6 +70,7 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   dailyReminderTime: "18:00",
 };
 const VERSION_NOTES = [
+  "冬休みミッションの開催中は、ホームが雪の城下町に変わります。",
   "冬休みの特別ミッション「氷の王国と失われた新年」を追加しました。ギルドで宿題や期間を変更できます。",
   "欲しいご褒美を1つ選んで、目標にできるようになりました。",
   "ホームに目標のご褒美と、交換まであと何G必要かを表示します。",
@@ -2675,7 +2677,14 @@ function isSummerSpecialMission(mission) {
     mission.templateId === "summer-homework-campaign";
 }
 
+function isWinterCampaignActive() {
+  return getActiveSpecialMissions().some((mission) => mission.theme === "winter");
+}
+
 function getCurrentBgmSrc() {
+  if (isWinterCampaignActive()) {
+    return unavailableBgmSources.has(WINTER_BGM_SRC) ? BGM_SRC : WINTER_BGM_SRC;
+  }
   const hasActiveSummerMission = getActiveSpecialMissions().some(isSummerSpecialMission);
   if (hasActiveSummerMission && !unavailableBgmSources.has(SUMMER_BGM_SRC)) {
     return SUMMER_BGM_SRC;
@@ -10945,6 +10954,7 @@ function getCurrentWorldAreaIndex() {
 }
 
 function applyWorldTheme() {
+  document.body.classList.toggle("winter-campaign", isWinterCampaignActive());
   const currentIndex = getCurrentWorldAreaIndex();
   const themeConfig = WORLD_THEMES[currentIndex] || WORLD_THEMES[0];
   const theme = themeConfig.key;
