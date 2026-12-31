@@ -1,5 +1,5 @@
 const STORAGE_KEY = "sora_guild_app_dev";
-const APP_VERSION = "5.29";
+const APP_VERSION = "5.30";
 const APP_VERSION_LABEL = `Version ${APP_VERSION}`;
 const VERSION_NOTES_SEEN_KEY = "sora_guild_app_version_notes_seen_dev";
 const QUESTS_KEY = "sora_guild_app_quests_dev";
@@ -70,6 +70,8 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   dailyReminderTime: "18:00",
 };
 const VERSION_NOTES = [
+  "冬休みの宿題を完全攻略すると、雪の精霊ユキが仲間になります。",
+  "早期攻略と完全攻略のバッジを「成長」の実績に追加しました。",
   "冬休みミッションの開催中は、ホームが雪の城下町に変わります。",
   "冬休みの特別ミッション「氷の王国と失われた新年」を追加しました。ギルドで宿題や期間を変更できます。",
   "欲しいご褒美を1つ選んで、目標にできるようになりました。",
@@ -307,6 +309,15 @@ const SUMMER_HOMEWORK_YEAR = new Date().getFullYear();
 const SUMMER_HOMEWORK_START_DATE = `${SUMMER_HOMEWORK_YEAR}-07-17`;
 const SUMMER_HOMEWORK_MAIN_TARGET_DATE = `${SUMMER_HOMEWORK_YEAR}-08-10`;
 const SUMMER_HOMEWORK_END_DATE = `${SUMMER_HOMEWORK_YEAR}-08-31`;
+const WINTER_ALLY = {
+  id: "winter-yuki",
+  name: "雪の精霊ユキ",
+  description: "新年の鐘の音に誘われて、氷の王国からやってきた雪の精霊。",
+  specialty: "雪の中で道を見つけること",
+  favorite: "初日の出とあたたかいミルク",
+  quote: "きみの足あと、雪の上にずっと続いてたよ！",
+  image: "./assets/bosses/ally-yuki.png",
+};
 const SUMMER_EVENT_ALLY = {
   id: "sunflower-fairy",
   name: "ひまわりフェアリー",
@@ -9648,6 +9659,27 @@ function settleSpecialMissionRewards(mission, completedAt = new Date()) {
     result.changed = grantSpecialMissionCollectibles(mission, missionProgress, mission.rewards, "final", missionProgress.completedAt || completedAtIso) || result.changed;
   }
 
+  // Existing campaigns also receive collectibles, without rerunning XP or Gold grants.
+  if (mission.templateId === "winter-homework") {
+    for (const [key, name, date] of [
+      ["early", "冬の先取り名人", missionProgress.mainCompletedAt],
+      ["final", "氷結の勇者", missionProgress.completedAt],
+    ]) {
+      if (!missionProgress.claimedRewards.includes(key)) continue;
+      if (grantSpecialMissionCollectibles(mission, missionProgress, { badges: [name] }, key, date || completedAtIso)) {
+        result.changed = true;
+        result.labels.push(`バッジ「${name}」`);
+      }
+      if (key === "final") {
+        const joinedAt = Number.isFinite(Date.parse(date)) ? new Date(date) : completedAt;
+        if (recordAllyJoinedDate(WINTER_ALLY.id, joinedAt)) {
+          result.changed = true;
+          result.labels.push("雪の精霊ユキが仲間になった");
+        }
+      }
+    }
+  }
+
   if (result.changed) {
     missionProgress.updatedAt = completedAtIso;
   }
@@ -10911,7 +10943,7 @@ function renderBossBattle() {
   setText("[data-boss-hp]", `${formatNumber(bossState.currentHp)} / ${formatNumber(boss.maxHp)}`);
   setText("[data-boss-attack]", `なかよし力 ${getPlayerAttackDamage()}`);
   setText("[data-boss-reward]", `仲間ボーナス XP +${formatNumber(boss.rewardXp)} / Gold +${formatNumber(boss.rewardGold)}`);
-  setText("[data-boss-defeated-count]", `仲間 ${bossState.defeatedCount}体`);
+  setText("[data-boss-defeated-count]", `仲間 ${bossState.defeatedCount + Number(Boolean(allyJoinedDates[WINTER_ALLY.id]))}体`);
   const hpBar = document.querySelector("[data-boss-hp-bar]");
   if (hpBar) {
     hpBar.style.width = `${hpPercent}%`;
@@ -12385,9 +12417,11 @@ function renderAllyCollection() {
   const summerEventProgress = getSummerEventProgress();
   const summerAllyUnlocked = summerEventProgress.completed;
   const includeSummerAlly = summerAllyUnlocked || isSummerEventActive();
-  const totalAllyCount = BOSS_DEFINITIONS.length + (includeSummerAlly ? 1 : 0);
+  const winterJoined = allyJoinedDates[WINTER_ALLY.id];
+  const includeWinterAlly = winterJoined || getActiveSpecialMissions().some((mission) => mission.templateId === "winter-homework");
+  const totalAllyCount = BOSS_DEFINITIONS.length + (includeSummerAlly ? 1 : 0) + (includeWinterAlly ? 1 : 0);
   if (count) {
-    count.textContent = `${alliedCount + (summerAllyUnlocked ? 1 : 0)} / ${totalAllyCount}`;
+    count.textContent = `${alliedCount + (summerAllyUnlocked ? 1 : 0) + (winterJoined ? 1 : 0)} / ${totalAllyCount}`;
   }
 
   list.innerHTML = "";
@@ -12400,7 +12434,7 @@ function renderAllyCollection() {
         </dl>
         <blockquote>${escapeHtml(ally.quote)}</blockquote>
       `
-      : `<p class="ally-profile-locked">あと少しで出会えるかも...</p>`;
+      : `<p class="ally-profile-locked">${ally.id === WINTER_ALLY.id ? "冬休みの宿題を完全攻略すると仲間になります。" : "あと少しで出会えるかも..."}</p>`;
     const item = document.createElement("article");
     item.className = `ally-card${unlocked ? " is-unlocked" : " is-locked"}`;
     item.innerHTML = `
@@ -12424,6 +12458,9 @@ function renderAllyCollection() {
   });
   if (includeSummerAlly) {
     appendAllyCard(SUMMER_EVENT_ALLY, summerAllyUnlocked, summerEventProgress.end);
+  }
+  if (includeWinterAlly) {
+    appendAllyCard(WINTER_ALLY, Boolean(winterJoined), winterJoined);
   }
 }
 
